@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+    <title>Scorpio — Hunt Game</title>
+    <style>
+        *,
+        *::before,
+        *::after {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        body {
+            overflow: hidden;
+            cursor: none;
+            background: #0a0a0f;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            height: 100vh;
+            width: 100vw;
+            position: relative
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(ellipse at 30% 70%, rgba(45, 35, 20, .4) 0%, transparent 60%), radial-gradient(ellipse at 70% 30%, rgba(50, 40, 25, .3) 0%, transparent 50%), radial-gradient(ellipse at 50% 50%, rgba(20, 18, 30, 1) 0%, rgba(10, 10, 15, 1) 100%);
+            pointer-events: none;
+            z-index: 0
+        }
+
+        #scorpion-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 120px;
+            height: 120px;
+            pointer-events: none;
+            z-index: 1000;
+            filter: drop-shadow(0 0 12px rgba(255, 170, 50, .5)) drop-shadow(0 0 30px rgba(200, 100, 20, .2));
+            transition: filter .15s ease
+        }
+
+        #scorpion-container.attacking {
+            filter: drop-shadow(0 0 20px rgba(255, 80, 30, .9)) drop-shadow(0 0 40px rgba(255, 50, 10, .5))
+        }
+
+        #scorpion-svg {
+            width: 100%;
+            height: 100%
+        }
+
+        #cursor-dot {
+            position: fixed;
+            width: 6px;
+            height: 6px;
+            background: rgba(255, 200, 100, .8);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 1001;
+            box-shadow: 0 0 8px rgba(255, 180, 60, .6);
+            transform: translate(-50%, -50%)
+        }
+
+        #particles-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 999
+        }
+
+        /* HUD */
+        #hud {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2000;
+            display: flex;
+            gap: 30px;
+            align-items: center;
+            pointer-events: none
+        }
+
+        .hud-item {
+            text-align: center;
+            color: rgba(255, 200, 130, .7);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px
+        }
+
+        .hud-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #ffcc66;
+            text-shadow: 0 0 20px rgba(255, 170, 50, .5);
+            transition: transform .15s ease, color .3s ease
+        }
+
+        .hud-value.bump {
+            transform: scale(1.4);
+            color: #ff8833
+        }
+
+        #combo-display {
+            font-size: 20px;
+            color: #ff6644;
+            opacity: 0;
+            transition: opacity .3s
+        }
+
+        #combo-display.active {
+            opacity: 1
+        }
+
+        /* Prey */
+        .prey-bug {
+            position: fixed;
+            pointer-events: none;
+            z-index: 998
+        }
+
+        .prey-bug svg {
+            width: 100%;
+            height: 100%
+        }
+
+        /* Power-ups */
+        .power-up {
+            position: fixed;
+            pointer-events: none;
+            z-index: 997;
+            animation: puf 2s ease-in-out infinite
+        }
+
+        @keyframes puf {
+
+            0%,
+            100% {
+                transform: translateY(0)
+            }
+
+            50% {
+                transform: translateY(-8px)
+            }
+        }
+
+        /* Score popup */
+        .score-popup {
+            position: fixed;
+            pointer-events: none;
+            z-index: 2001;
+            font-weight: 700;
+            font-size: 22px;
+            color: #ffcc44;
+            text-shadow: 0 0 10px rgba(255, 170, 30, .7);
+            animation: popUp .8s ease-out forwards
+        }
+
+        .score-popup.big {
+            font-size: 32px;
+            color: #ff6633;
+            text-shadow: 0 0 18px rgba(255, 80, 20, .8)
+        }
+
+        @keyframes popUp {
+            0% {
+                opacity: 1;
+                transform: translateY(0) scale(.5)
+            }
+
+            30% {
+                opacity: 1;
+                transform: translateY(-15px) scale(1.2)
+            }
+
+            100% {
+                opacity: 0;
+                transform: translateY(-60px) scale(.8)
+            }
+        }
+
+        /* Night overlay */
+        #night-overlay {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle 200px at var(--gx, 50%) var(--gy, 50%), transparent 0%, rgba(0, 0, 0, .75) 100%);
+            pointer-events: none;
+            z-index: 1500;
+            opacity: 0;
+            transition: opacity 1s
+        }
+
+        #night-overlay.active {
+            opacity: 1
+        }
+
+        /* Controls */
+        #controls {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 2000;
+            display: flex;
+            gap: 10px
+        }
+
+        #controls button {
+            padding: 8px 16px;
+            background: rgba(255, 170, 50, .15);
+            border: 1px solid rgba(255, 170, 50, .4);
+            color: #ffaa50;
+            font-size: 12px;
+            font-family: inherit;
+            letter-spacing: .5px;
+            border-radius: 8px;
+            cursor: pointer;
+            pointer-events: all;
+            backdrop-filter: blur(8px);
+            transition: all .3s
+        }
+
+        #controls button:hover {
+            background: rgba(255, 170, 50, .3);
+            border-color: rgba(255, 170, 50, .7);
+            box-shadow: 0 0 16px rgba(255, 140, 30, .3)
+        }
+
+        #controls button.on {
+            color: #66ffaa;
+            border-color: rgba(100, 255, 170, .5);
+            background: rgba(100, 255, 170, .1)
+        }
+
+        /* Power bar */
+        #power-bar {
+            position: fixed;
+            top: 85px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2000;
+            pointer-events: none;
+            font-size: 13px;
+            color: #66ffaa;
+            text-shadow: 0 0 10px rgba(100, 255, 170, .5);
+            opacity: 0;
+            transition: opacity .3s
+        }
+
+        #power-bar.active {
+            opacity: 1
+        }
+
+        /* Info */
+        #info {
+            position: fixed;
+            bottom: 24px;
+            left: 24px;
+            z-index: 2000;
+            color: rgba(255, 200, 130, .35);
+            font-size: 12px;
+            pointer-events: none;
+            letter-spacing: .3px
+        }
+    </style>
+</head>
+
+<body>
+    <div id="cursor-dot"></div>
+    <canvas id="particles-canvas"></canvas>
+
+    <!-- Scorpion SVG -->
+    <div id="scorpion-container">
+        <svg id="scorpion-svg" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <radialGradient id="bodyGrad" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#d4a050" />
+                    <stop offset="60%" stop-color="#a06820" />
+                    <stop offset="100%" stop-color="#6e4010" />
+                </radialGradient>
+                <radialGradient id="stingerGrad" cx="50%" cy="0%" r="100%">
+                    <stop offset="0%" stop-color="#ff5533" />
+                    <stop offset="100%" stop-color="#8b2010" />
+                </radialGradient>
+            </defs>
+            <g id="legs-left">
+                <g id="leg-l1" transform-origin="75 115">
+                    <line x1="75" y1="115" x2="45" y2="135" stroke="#a07030" stroke-width="3" stroke-linecap="round" />
+                    <line x1="45" y1="135" x2="30" y2="150" stroke="#8a6025" stroke-width="2.5"
+                        stroke-linecap="round" />
+                </g>
+                <g id="leg-l2" transform-origin="78 120">
+                    <line x1="78" y1="120" x2="48" y2="142" stroke="#a07030" stroke-width="3" stroke-linecap="round" />
+                    <line x1="48" y1="142" x2="32" y2="158" stroke="#8a6025" stroke-width="2.5"
+                        stroke-linecap="round" />
+                </g>
+                <g id="leg-l3" transform-origin="82 125">
+                    <line x1="82" y1="125" x2="52" y2="148" stroke="#a07030" stroke-width="3" stroke-linecap="round" />
+                    <line x1="52" y1="148" x2="38" y2="165" stroke="#8a6025" stroke-width="2.5"
+                        stroke-linecap="round" />
+                </g>
+                <g id="leg-l4" transform-origin="88 128">
+                    <line x1="88" y1="128" x2="60" y2="152" stroke="#a07030" stroke-width="3" stroke-linecap="round" />
+                    <line x1="60" y1="152" x2="48" y2="168" stroke="#8a6025" stroke-width="2.5"
+                        stroke-linecap="round" />
+                </g>
+            </g>
+            <g id="legs-right">
+                <g id="leg-r1" transform-origin="125 115">
+                    <line x1="125" y1="115" x2="155" y2="135" stroke="#a07030" stroke-width="3"
+                        stroke-linecap="round" />
+                    <line x1="155" y1="135" x2="170" y2="150" stroke="#8a6025" stroke-width="2.5"
+                        stroke-linecap="round" />
+                </g>
+                <g id="leg-r2" transform-origin="122 120">
+                    <line x1="122" y1="120" x2="152" y2="142" stroke="#a07030" stroke-width="3"
+                        stroke-linecap="round" />
+                    <line x1="152" y1="142" x2="168" y2="158" stroke="#8a6025" stroke-width="2.5"
+                        stroke-linecap="round" />
+                </g>
+                <g id="leg-r3" transform-origin="118 125">
+                    <line x1="118" y1="125" x2="148" y2="148" stroke="#a07030" stroke-width="3"
+                        stroke-linecap="round" />
+                    <line x1="148" y1="148" x2="162" y2="165" stroke="#8a6025" stroke-width="2.5"
+                        stroke-linecap="round" />
+                </g>
+                <g id="leg-r4" transform-origin="112 128">
+                    <line x1="112" y1="128" x2="140" y2="152" stroke="#a07030" stroke-width="3"
+                        stroke-linecap="round" />
+                    <line x1="140" y1="152" x2="152" y2="168" stroke="#8a6025" stroke-width="2.5"
+                        stroke-linecap="round" />
+                </g>
+            </g>
+            <g id="pincers">
+                <g id="pincer-left">
+                    <line x1="75" y1="108" x2="50" y2="85" stroke="#b07830" stroke-width="3.5" stroke-linecap="round" />
+                    <line x1="50" y1="85" x2="38" y2="75" stroke="#c08838" stroke-width="3" stroke-linecap="round" />
+                    <line x1="50" y1="85" x2="42" y2="70" stroke="#c08838" stroke-width="3" stroke-linecap="round" />
+                </g>
+                <g id="pincer-right">
+                    <line x1="125" y1="108" x2="150" y2="85" stroke="#b07830" stroke-width="3.5"
+                        stroke-linecap="round" />
+                    <line x1="150" y1="85" x2="162" y2="75" stroke="#c08838" stroke-width="3" stroke-linecap="round" />
+                    <line x1="150" y1="85" x2="158" y2="70" stroke="#c08838" stroke-width="3" stroke-linecap="round" />
+                </g>
+            </g>
+            <g id="body">
+                <ellipse cx="100" cy="115" rx="28" ry="18" fill="url(#bodyGrad)" />
+                <ellipse cx="100" cy="100" rx="18" ry="12" fill="#b87830" />
+                <circle cx="94" cy="97" r="2.5" fill="#1a1a1a" />
+                <circle cx="106" cy="97" r="2.5" fill="#1a1a1a" />
+                <circle cx="94" cy="97" r="1" fill="#ffcc66" />
+                <circle cx="106" cy="97" r="1" fill="#ffcc66" />
+            </g>
+            <g id="tail">
+                <ellipse id="tail-seg1" cx="100" cy="132" rx="10" ry="7" fill="#a06820" />
+                <ellipse id="tail-seg2" cx="100" cy="144" rx="8" ry="6" fill="#906018" />
+                <ellipse id="tail-seg3" cx="100" cy="155" rx="6.5" ry="5.5" fill="#805515" />
+                <ellipse id="tail-seg4" cx="100" cy="164" rx="5" ry="5" fill="#704a12" />
+                <ellipse id="tail-seg5" cx="100" cy="172" rx="4" ry="4.5" fill="#603e10" />
+                <path id="stinger" d="M100,176 Q102,185 100,192 Q98,185 100,176Z" fill="url(#stingerGrad)" />
+            </g>
+        </svg>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud">
+        <div class="hud-item">Score<div class="hud-value" id="score-val">0</div>
+        </div>
+        <div class="hud-item">Combo<div id="combo-display">─</div>
+        </div>
+        <div class="hud-item">Level<div class="hud-value" id="level-val">1</div>
+        </div>
+    </div>
+    <div id="power-bar"></div>
+    <div id="night-overlay"></div>
+
+    <!-- Controls -->
+    <div id="controls">
+        <button id="night-btn">🌙 Night</button>
+        <button id="toggle-btn">🦂 Disable</button>
+    </div>
+    <div id="info">Click near bugs to hunt · Chain kills for combos · Collect ⚡ power-ups</div>
+
+    <script>
+        // ═══════════════════════════════════════════════════════════
+        //  SCORPIO HUNT — Physics scorpion + prey mini-game
+        // ═══════════════════════════════════════════════════════════
+
+        // ─── DOM ──────────────────────────────────────────────────
+        const container = document.getElementById('scorpion-container'),
+            cursorDot = document.getElementById('cursor-dot'),
+            canvas = document.getElementById('particles-canvas'),
+            ctx = canvas.getContext('2d'),
+            toggleBtn = document.getElementById('toggle-btn'),
+            nightBtn = document.getElementById('night-btn'),
+            nightOverlay = document.getElementById('night-overlay'),
+            scoreEl = document.getElementById('score-val'),
+            levelEl = document.getElementById('level-val'),
+            comboEl = document.getElementById('combo-display'),
+            powerBarEl = document.getElementById('power-bar');
+
+        const tailSegs = [1, 2, 3, 4, 5].map(i => document.getElementById('tail-seg' + i)).concat(document.getElementById('stinger'));
+        const legsL = [1, 2, 3, 4].map(i => document.getElementById('leg-l' + i));
+        const legsR = [1, 2, 3, 4].map(i => document.getElementById('leg-r' + i));
+        const pincerLeft = document.getElementById('pincer-left'), pincerRight = document.getElementById('pincer-right');
+
+        // ─── State ────────────────────────────────────────────────
+        let enabled = true, nightMode = false;
+        let mouseX = innerWidth / 2, mouseY = innerHeight / 2;
+        let posX = mouseX, posY = mouseY, velX = 0, velY = 0;
+        const ACC = 0.12, FRIC = 0.88, MIN_V = 0.05;
+        let facingLeft = false, bodyRot = 0, walkPhase = 0;
+        let lastMoveTime = Date.now(), isIdle = false;
+        let isAttacking = false, attackStart = 0;
+        const ATK_DUR = 400;
+        const tailOffs = [0, 0, 0, 0, 0, 0];
+        const particles = [];
+
+        // ─── Game State ───────────────────────────────────────────
+        let score = 0, combo = 0, comboTimer = 0, level = 1;
+        const bugs = [];       // prey bugs array
+        const powerUps = [];   // power-up items
+        const popups = [];     // floating score texts
+        let catchRadius = 70;  // base catch radius
+        let scoreMultiplier = 1;
+        let powerEffect = '', powerEndTime = 0;
+        const COMBO_WINDOW = 2000; // ms to chain kills
+
+        // ─── Bug Types ────────────────────────────────────────────
+        const BUG_TYPES = [
+            { name: 'beetle', color: '#55cc55', size: 28, speed: 1.2, points: 10, svg: `<svg viewBox="0 0 30 30"><ellipse cx="15" cy="15" rx="10" ry="12" fill="#3a8a3a"/><ellipse cx="15" cy="10" rx="6" ry="5" fill="#2a6a2a"/><circle cx="12" cy="9" r="1.5" fill="#aaff88"/><circle cx="18" cy="9" r="1.5" fill="#aaff88"/><line x1="8" y1="18" x2="2" y2="22" stroke="#3a7a3a" stroke-width="1.5"/><line x1="22" y1="18" x2="28" y2="22" stroke="#3a7a3a" stroke-width="1.5"/><line x1="7" y1="14" x2="1" y2="12" stroke="#3a7a3a" stroke-width="1.5"/><line x1="23" y1="14" x2="29" y2="12" stroke="#3a7a3a" stroke-width="1.5"/></svg>` },
+            { name: 'fly', color: '#8888ff', size: 22, speed: 2.5, points: 25, svg: `<svg viewBox="0 0 30 30"><ellipse cx="15" cy="17" rx="5" ry="7" fill="#4444aa"/><circle cx="15" cy="10" r="4" fill="#5555bb"/><ellipse cx="8" cy="12" rx="6" ry="3" fill="rgba(150,180,255,.4)" transform="rotate(-30 8 12)"/><ellipse cx="22" cy="12" rx="6" ry="3" fill="rgba(150,180,255,.4)" transform="rotate(30 22 12)"/><circle cx="13" cy="9" r="1.2" fill="#aaddff"/><circle cx="17" cy="9" r="1.2" fill="#aaddff"/></svg>` },
+            { name: 'spider', color: '#cc5555', size: 32, speed: 1.8, points: 30, svg: `<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="6" fill="#8b2020"/><circle cx="15" cy="9" r="4" fill="#aa3030"/><circle cx="13" cy="8" r="1.2" fill="#ff6666"/><circle cx="17" cy="8" r="1.2" fill="#ff6666"/><line x1="10" y1="13" x2="2" y2="8" stroke="#7a2020" stroke-width="1.2"/><line x1="20" y1="13" x2="28" y2="8" stroke="#7a2020" stroke-width="1.2"/><line x1="10" y1="16" x2="2" y2="20" stroke="#7a2020" stroke-width="1.2"/><line x1="20" y1="16" x2="28" y2="20" stroke="#7a2020" stroke-width="1.2"/><line x1="11" y1="18" x2="4" y2="25" stroke="#7a2020" stroke-width="1.2"/><line x1="19" y1="18" x2="26" y2="25" stroke="#7a2020" stroke-width="1.2"/></svg>` },
+            { name: 'cricket', color: '#ddaa33', size: 26, speed: 3.0, points: 40, svg: `<svg viewBox="0 0 30 30"><ellipse cx="15" cy="16" rx="6" ry="9" fill="#997722"/><ellipse cx="15" cy="8" rx="5" ry="4" fill="#bb9933"/><circle cx="12" cy="7" r="1.3" fill="#ffdd66"/><circle cx="18" cy="7" r="1.3" fill="#ffdd66"/><line x1="10" y1="5" x2="5" y2="1" stroke="#aa8822" stroke-width="1"/><line x1="20" y1="5" x2="25" y2="1" stroke="#aa8822" stroke-width="1"/><line x1="9" y1="19" x2="3" y2="28" stroke="#887722" stroke-width="1.5"/><line x1="21" y1="19" x2="27" y2="28" stroke="#887722" stroke-width="1.5"/></svg>` }
+        ];
+
+        // Power-up types
+        const PWR_TYPES = [
+            { name: 'speed', emoji: '⚡', color: '#ffdd44', effect: 'Catch radius doubled!', dur: 8000 },
+            { name: 'magnet', emoji: '🧲', color: '#ff66aa', effect: 'Bugs pulled toward you!', dur: 6000 },
+            { name: 'multi', emoji: '✨', color: '#66eeff', effect: 'Double points!', dur: 10000 },
+            { name: 'freeze', emoji: '❄️', color: '#aaddff', effect: 'Bugs frozen!', dur: 5000 },
+        ];
+
+        // ─── Canvas Setup ─────────────────────────────────────────
+        function resizeCanvas() { canvas.width = innerWidth; canvas.height = innerHeight }
+        resizeCanvas(); addEventListener('resize', resizeCanvas);
+
+        // ─── Utility ──────────────────────────────────────────────
+        function lerp(a, b, t) { return a + (b - a) * t }
+        function dist(x1, y1, x2, y2) { return Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2) }
+        function rnd(min, max) { return min + Math.random() * (max - min) }
+
+        // ─── Events ───────────────────────────────────────────────
+        document.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; lastMoveTime = Date.now(); isIdle = false });
+        document.addEventListener('touchmove', e => { mouseX = e.touches[0].clientX; mouseY = e.touches[0].clientY; lastMoveTime = Date.now(); isIdle = false }, { passive: true });
+
+        document.addEventListener('click', e => {
+            if (!enabled) return;
+            isAttacking = true; attackStart = Date.now();
+            container.classList.add('attacking');
+            // Check bug catches
+            checkBugCatch(mouseX, mouseY);
+            // Check power-up pickup
+            checkPowerUpPickup(mouseX, mouseY);
+        });
+
+        toggleBtn.addEventListener('click', e => {
+            e.stopPropagation(); enabled = !enabled;
+            toggleBtn.textContent = enabled ? '🦂 Disable' : '🦂 Enable';
+            container.style.opacity = enabled ? '1' : '0';
+            cursorDot.style.opacity = enabled ? '1' : '0';
+            document.body.style.cursor = enabled ? 'none' : 'auto';
+        });
+
+        nightBtn.addEventListener('click', e => {
+            e.stopPropagation(); nightMode = !nightMode;
+            nightOverlay.classList.toggle('active', nightMode);
+            nightBtn.classList.toggle('on', nightMode);
+        });
+
+        // ─── Scorpion Physics ─────────────────────────────────────
+        function updatePhysics() {
+            velX += (mouseX - posX) * ACC; velY += (mouseY - posY) * ACC;
+            velX *= FRIC; velY *= FRIC;
+            if (Math.abs(velX) < MIN_V) velX = 0;
+            if (Math.abs(velY) < MIN_V) velY = 0;
+            posX += velX; posY += velY;
+        }
+
+        function updateFacing() {
+            const spd = Math.hypot(velX, velY);
+            if (spd > 1) { facingLeft = velX < 0; bodyRot = lerp(bodyRot, Math.atan2(velY, Math.abs(velX)) * 57.3 * .5, .08) }
+            else { bodyRot = lerp(bodyRot, 0, .05) }
+        }
+
+        function updateTail(t) {
+            const spd = Math.hypot(velX, velY);
+            for (let i = 0; i < tailSegs.length; i++) {
+                let ox = 0, oy = 0;
+                if (isAttacking) { const p = Math.min((Date.now() - attackStart) / ATK_DUR, 1); const s = Math.sin(p * Math.PI); oy = -s * (40 + i * 15); ox = Math.sin(p * Math.PI * 1.5) * (i * 3) }
+                else if (isIdle) { const ph = t * .001 + i * .6; ox = Math.sin(ph) * (3 + i * 1.5); oy = Math.cos(ph * .7) * (1 + i * .5) }
+                else { ox = -velX * (i + 1) * .15 + Math.sin(t * .005 + i * .8) * (2 + spd * .15); oy = -velY * (i + 1) * .075 }
+                tailOffs[i] = lerp(tailOffs[i], ox, .15);
+                tailSegs[i].setAttribute('transform', `translate(${tailOffs[i].toFixed(1)},${oy.toFixed(1)})`);
+            }
+            if (isAttacking && Date.now() - attackStart > ATK_DUR) { isAttacking = false; container.classList.remove('attacking') }
+        }
+
+        function updateLegs() {
+            const spd = Math.hypot(velX, velY);
+            if (spd > 1) walkPhase += spd * .03;
+            const amp = Math.min(spd * 1.2, 18);
+            for (let i = 0; i < 4; i++) {
+                const ph = walkPhase + (i % 2 === 0 ? 0 : Math.PI);
+                const r = Math.sin(ph) * amp;
+                const lo = legsL[i].getAttribute('transform-origin').replace(' ', ',');
+                legsL[i].setAttribute('transform', `rotate(${r.toFixed(1)},${lo})`);
+                legsR[i].setAttribute('transform', `rotate(${(-r).toFixed(1)},${lo})`);
+            }
+        }
+
+        function updatePincers(t) {
+            let a = 0;
+            if (isAttacking) { const p = Math.min((Date.now() - attackStart) / ATK_DUR, 1); a = Math.sin(p * Math.PI) * 20 }
+            else if (isIdle) { a = Math.sin(t * .002) * 5 }
+            else { a = Math.min(Math.hypot(velX, velY) * .5, 10) }
+            pincerLeft.setAttribute('transform', `rotate(${(-a).toFixed(1)},75,108)`);
+            pincerRight.setAttribute('transform', `rotate(${a.toFixed(1)},125,108)`);
+        }
+
+        // ─── Sand Particles ───────────────────────────────────────
+        function spawnParticles() {
+            const spd = Math.hypot(velX, velY);
+            if (spd < 3) return;
+            for (let i = 0, n = Math.min(Math.floor(spd * .3), 4); i < n; i++) {
+                particles.push({ x: posX + rnd(-15, 15), y: posY + rnd(-10, 10) + 10, vx: rnd(-.5, .5) - velX * .05, vy: rnd(-.5, .5), life: 1, decay: .015 + Math.random() * .02, size: 1 + Math.random() * 2.5, color: Math.random() > .5 ? '180,140,80' : '160,120,60' });
+            }
+        }
+
+        function drawParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.vy += .02; p.vx *= .98; p.life -= p.decay;
+                if (p.life <= 0) { particles.splice(i, 1); continue }
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${p.color},${p.life * .5})`; ctx.fill();
+            }
+            // Also draw bug death bursts (stored in same array with type)
+        }
+
+        // ─── Bug Spawning & AI ────────────────────────────────────
+        function spawnBug() {
+            const type = BUG_TYPES[Math.floor(Math.random() * BUG_TYPES.length)];
+            const edge = Math.floor(Math.random() * 4);
+            let x, y;
+            if (edge === 0) { x = rnd(50, innerWidth - 50); y = -40 }
+            else if (edge === 1) { x = innerWidth + 40; y = rnd(50, innerHeight - 50) }
+            else if (edge === 2) { x = rnd(50, innerWidth - 50); y = innerHeight + 40 }
+            else { x = -40; y = rnd(50, innerHeight - 50) }
+
+            const el = document.createElement('div');
+            el.className = 'prey-bug';
+            el.style.width = type.size + 'px'; el.style.height = type.size + 'px';
+            el.innerHTML = type.svg;
+            document.body.appendChild(el);
+
+            bugs.push({
+                el, type, x, y, vx: rnd(-1, 1), vy: rnd(-1, 1),
+                targetX: rnd(80, innerWidth - 80), targetY: rnd(80, innerHeight - 80),
+                wanderTimer: rnd(1000, 3000), lastWander: Date.now(),
+                alive: true, fleeing: false, fleeTimer: 0
+            });
+        }
+
+        function updateBugs(t) {
+            const frozen = powerEffect === 'freeze' && Date.now() < powerEndTime;
+            const magnet = powerEffect === 'magnet' && Date.now() < powerEndTime;
+
+            for (let i = bugs.length - 1; i >= 0; i--) {
+                const b = bugs[i];
+                if (!b.alive) { b.el.remove(); bugs.splice(i, 1); continue }
+
+                // Flee from scorpion when too close
+                const d = dist(posX, posY, b.x, b.y);
+                if (d < 150 && !frozen) {
+                    b.fleeing = true; b.fleeTimer = Date.now();
+                    const angle = Math.atan2(b.y - posY, b.x - posX);
+                    b.vx += Math.cos(angle) * b.type.speed * .5;
+                    b.vy += Math.sin(angle) * b.type.speed * .5;
+                }
+                if (b.fleeing && Date.now() - b.fleeTimer > 1500) b.fleeing = false;
+
+                // Magnet: pull bugs toward scorpion
+                if (magnet) {
+                    const angle = Math.atan2(posY - b.y, posX - b.x);
+                    b.vx += Math.cos(angle) * .3; b.vy += Math.sin(angle) * .3;
+                }
+
+                if (!frozen) {
+                    // Wander AI
+                    if (!b.fleeing && Date.now() - b.lastWander > b.wanderTimer) {
+                        b.targetX = rnd(60, innerWidth - 60); b.targetY = rnd(60, innerHeight - 60);
+                        b.wanderTimer = rnd(1500, 4000); b.lastWander = Date.now();
+                    }
+                    if (!b.fleeing) {
+                        const a = Math.atan2(b.targetY - b.y, b.targetX - b.x);
+                        b.vx += Math.cos(a) * b.type.speed * .04;
+                        b.vy += Math.sin(a) * b.type.speed * .04;
+                    }
+                    // Friction
+                    b.vx *= .95; b.vy *= .95;
+                    // Clamp speed
+                    const s = Math.hypot(b.vx, b.vy);
+                    const maxSpd = b.type.speed * (b.fleeing ? 2 : 1);
+                    if (s > maxSpd) { b.vx = (b.vx / s) * maxSpd; b.vy = (b.vy / s) * maxSpd }
+                    // Move
+                    b.x += b.vx; b.y += b.vy;
+                }
+
+                // Bounce off edges
+                if (b.x < 20) { b.x = 20; b.vx *= -.8 } if (b.x > innerWidth - 20) { b.x = innerWidth - 20; b.vx *= -.8 }
+                if (b.y < 20) { b.y = 20; b.vy *= -.8 } if (b.y > innerHeight - 20) { b.y = innerHeight - 20; b.vy *= -.8 }
+
+                // Render
+                const flip = b.vx < -0.3 ? 'scaleX(-1)' : '';
+                b.el.style.transform = `translate(${b.x - b.type.size / 2}px,${b.y - b.type.size / 2}px) ${flip}`;
+                // Glow when close
+                b.el.style.filter = d < 100 ? `drop-shadow(0 0 8px ${b.type.color})` : 'none';
+            }
+        }
+
+        // ─── Bug Catching ─────────────────────────────────────────
+        function checkBugCatch(mx, my) {
+            const r = powerEffect === 'speed' && Date.now() < powerEndTime ? catchRadius * 2 : catchRadius;
+            for (const b of bugs) {
+                if (!b.alive) continue;
+                if (dist(posX, posY, b.x, b.y) < r) {
+                    b.alive = false;
+                    // Combo
+                    const now = Date.now();
+                    if (now - comboTimer < COMBO_WINDOW) { combo++ } else { combo = 1 }
+                    comboTimer = now;
+                    // Score
+                    const multi = powerEffect === 'multi' && now < powerEndTime ? 2 : 1;
+                    const pts = b.type.points * combo * multi * scoreMultiplier;
+                    score += pts;
+                    updateHUD();
+                    showScorePopup(b.x, b.y, pts, combo > 1);
+                    spawnDeathBurst(b.x, b.y, b.type.color);
+                    // Level up every 200 points
+                    const newLvl = Math.floor(score / 200) + 1;
+                    if (newLvl > level) { level = newLvl; levelEl.textContent = level; bumpEl(levelEl) }
+                }
+            }
+        }
+
+        // ─── Power-up Spawning ────────────────────────────────────
+        function spawnPowerUp() {
+            const type = PWR_TYPES[Math.floor(Math.random() * PWR_TYPES.length)];
+            const el = document.createElement('div');
+            el.className = 'power-up';
+            el.style.width = '32px'; el.style.height = '32px';
+            el.style.fontSize = '24px'; el.style.textAlign = 'center'; el.style.lineHeight = '32px';
+            el.style.filter = `drop-shadow(0 0 10px ${type.color})`;
+            el.textContent = type.emoji;
+            const x = rnd(80, innerWidth - 80), y = rnd(80, innerHeight - 80);
+            el.style.left = x + 'px'; el.style.top = y + 'px';
+            document.body.appendChild(el);
+            powerUps.push({ el, type, x, y, spawnTime: Date.now(), alive: true });
+        }
+
+        function checkPowerUpPickup(mx, my) {
+            for (const p of powerUps) {
+                if (!p.alive) continue;
+                if (dist(posX, posY, p.x, p.y) < 80) {
+                    p.alive = false; p.el.remove();
+                    powerEffect = p.type.name;
+                    powerEndTime = Date.now() + p.type.dur;
+                    powerBarEl.textContent = `${p.type.emoji} ${p.type.effect}`;
+                    powerBarEl.classList.add('active');
+                }
+            }
+        }
+
+        function updatePowerUps() {
+            // Remove expired items (after 15s)
+            for (let i = powerUps.length - 1; i >= 0; i--) {
+                const p = powerUps[i];
+                if (!p.alive) { continue }
+                if (Date.now() - p.spawnTime > 15000) { p.alive = false; p.el.remove(); powerUps.splice(i, 1) }
+            }
+            // Clear expired effect
+            if (powerEffect && Date.now() > powerEndTime) { powerEffect = ''; powerBarEl.classList.remove('active') }
+        }
+
+        // ─── HUD Updates ──────────────────────────────────────────
+        function updateHUD() {
+            scoreEl.textContent = score;
+            bumpEl(scoreEl);
+            if (combo > 1) { comboEl.textContent = `x${combo}`; comboEl.classList.add('active') }
+            else { comboEl.classList.remove('active') }
+        }
+        function bumpEl(el) { el.classList.add('bump'); setTimeout(() => el.classList.remove('bump'), 200) }
+
+        // ─── Score Popup ──────────────────────────────────────────
+        function showScorePopup(x, y, pts, big) {
+            const el = document.createElement('div');
+            el.className = 'score-popup' + (big ? ' big' : '');
+            el.textContent = '+' + pts;
+            el.style.left = x + 'px'; el.style.top = y + 'px';
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 900);
+        }
+
+        // ─── Death Burst ──────────────────────────────────────────
+        function spawnDeathBurst(x, y, color) {
+            // Parse hex color to RGB for particles
+            const r = parseInt(color.slice(1, 3), 16), g = parseInt(color.slice(3, 5), 16), b = parseInt(color.slice(5, 7), 16);
+            for (let i = 0; i < 12; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = rnd(1, 4);
+                particles.push({ x, y, vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd, life: 1, decay: .025 + Math.random() * .02, size: 2 + Math.random() * 3, color: `${r},${g},${b}` });
+            }
+        }
+
+        // ─── Night Mode Glow ──────────────────────────────────────
+        function updateNightGlow() {
+            if (!nightMode) return;
+            nightOverlay.style.setProperty('--gx', posX + 'px');
+            nightOverlay.style.setProperty('--gy', posY + 'px');
+        }
+
+        // ─── Spawn Timers ─────────────────────────────────────────
+        let lastBugSpawn = 0, lastPwrSpawn = 0;
+        function handleSpawns(t) {
+            // Bug spawn rate scales with level
+            const bugInterval = Math.max(1500 - level * 100, 400);
+            const maxBugs = 4 + level * 2;
+            if (t - lastBugSpawn > bugInterval && bugs.length < maxBugs) { spawnBug(); lastBugSpawn = t }
+            // Power-up every 12–20s
+            if (t - lastPwrSpawn > rnd(12000, 20000) && powerUps.length < 2) { spawnPowerUp(); lastPwrSpawn = t }
+        }
+
+        // ─── Combo Decay ──────────────────────────────────────────
+        function updateCombo() {
+            if (combo > 0 && Date.now() - comboTimer > COMBO_WINDOW) { combo = 0; comboEl.classList.remove('active') }
+        }
+
+        // ─── Render Scorpion ──────────────────────────────────────
+        function render() {
+            const dx = posX - 60, dy = posY - 60;
+            container.style.transform = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px) scaleX(${facingLeft ? -1 : 1}) rotate(${bodyRot.toFixed(1)}deg)`;
+            cursorDot.style.left = mouseX + 'px'; cursorDot.style.top = mouseY + 'px';
+        }
+
+        // ─── Main Loop ────────────────────────────────────────────
+        function gameLoop(t) {
+            if (enabled) {
+                updatePhysics(); updateFacing(); updateTail(t); updateLegs(); updatePincers(t);
+                spawnParticles(); render(); updateNightGlow();
+                handleSpawns(t); updateBugs(t); updatePowerUps(); updateCombo();
+            }
+            drawParticles();
+            if (Date.now() - lastMoveTime > 2000) isIdle = true;
+            requestAnimationFrame(gameLoop);
+        }
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+
+</html>
